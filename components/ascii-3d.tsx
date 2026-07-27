@@ -23,6 +23,7 @@ import {
   LIGHT_X,
   LIGHT_Y,
   LIGHT_Z,
+  MAX_DEVICE_PX,
   MAX_PITCH,
   MAX_YAW,
   MODEL_FIT,
@@ -145,11 +146,20 @@ export default function Ascii3D({ src, active, onStats, onError }: Props) {
       const rect = holder!.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 2) return;
 
-      // Capped at 1.5, not 2. This canvas fills the stage, so at dpr 2 on a
-      // retina display it is ~6.8M device pixels cleared, drawn and composited
-      // every frame — measured at 50ms/frame, i.e. 20fps. Glyphs are small
-      // enough that 1.5 is visually indistinguishable and ~2.25x cheaper.
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // Whole ratios only. A fractional cap (this was 1.5) leaves the
+      // compositor rescaling the finished canvas to the display's real ratio,
+      // putting every glyph through a resample it did not need — the single
+      // biggest thing making the type look soft.
+      //
+      // Fill is still the dominant cost, so the ratio steps down rather than
+      // being fixed: this canvas covers the stage, and on a large display at
+      // dpr 2 that is tens of millions of pixels cleared, drawn and composited
+      // every frame. Measured once at ~14M: 50ms/frame, against 6.9ms for a
+      // blank tab. Budget rather than guess, and never land on a fraction.
+      const want = Math.min(window.devicePixelRatio || 1, 2);
+      const area = rect.width * rect.height;
+      dpr = want;
+      while (dpr > 1 && area * dpr * dpr > MAX_DEVICE_PX) dpr -= 1;
       const w = Math.round(rect.width * dpr);
       const h = Math.round(rect.height * dpr);
       cv!.width = w;
@@ -392,8 +402,12 @@ export default function Ascii3D({ src, active, onStats, onError }: Props) {
       // larger z2 is further away, so walk buckets high → low
       for (let k = total - 1; k >= 0; k--) {
         const idx = order[k];
-        const dx = px[idx] - halfW;
-        const dy = py[idx] - halfH;
+        // Rounded to whole device pixels. drawImage to a fractional
+        // destination resamples even when source and dest are the same size,
+        // which blurs every glyph and makes them crawl against each other as
+        // the model turns. At dpr 2 the quantisation is half a CSS pixel.
+        const dx = Math.round(px[idx] - halfW);
+        const dy = Math.round(py[idx] - halfH);
         if (dx < -tw || dy < -th || dx > W || dy > H) continue;
 
         ctx!.drawImage(
@@ -422,8 +436,8 @@ export default function Ascii3D({ src, active, onStats, onError }: Props) {
           if (idx >= count) continue;
           const w = phover[idx];
           if (w < 0.02) continue;
-          const dx = px[idx] - halfW;
-          const dy = py[idx] - halfH;
+          const dx = Math.round(px[idx] - halfW);
+          const dy = Math.round(py[idx] - halfH);
           if (dx < -tw || dy < -th || dx > W || dy > H) continue;
           ctx!.globalAlpha = w * HIGHLIGHT_ALPHA;
           ctx!.drawImage(hiAtlas, pglyph[idx] * tw, 0, tw, th, dx, dy, tw, th);

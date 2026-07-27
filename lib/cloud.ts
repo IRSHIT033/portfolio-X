@@ -58,18 +58,28 @@ export const NEAR_SPAN = 0.3;
 /** Weight of nearness relative to the shading term. */
 export const NEAR_MIX = 0.34;
 
-/** Rotation limits, radians. Depth is estimated, not measured — it holds up
- *  at this range and would fall apart near a profile view. */
-export const MAX_YAW = 0.32;
-export const MAX_PITCH = 0.17;
+/**
+ * Rotation limits, radians. Depth is estimated, not measured — it holds up at
+ * this range and would fall apart near a profile view.
+ *
+ * Yaw is deliberately the smaller of the two now. Under yaw the near and far
+ * cells slide in *opposite* directions — the piece does not translate, its
+ * centroid moves about 4px across the whole sweep — and on a symmetric subject
+ * that counter-slide reads as the face warping rather than turning. A
+ * photographed head hides it, because a nose and an off-centre part sell the
+ * rotation; a mask has nothing asymmetric to sell it with. Pitch has no such
+ * problem: the same parallax reads as a nod.
+ */
+export const MAX_YAW = 0.16;
+export const MAX_PITCH = 0.15;
 
 /** How fast rotation chases the pointer. Higher = snappier. */
-export const EASE = 0.055;
+export const EASE = 0.045;
 
 /** Idle sway when the pointer is elsewhere. */
-export const IDLE_YAW = 0.16;
-export const IDLE_PITCH = 0.05;
-export const IDLE_SPEED = 0.00022;
+export const IDLE_YAW = 0.05;
+export const IDLE_PITCH = 0.045;
+export const IDLE_SPEED = 0.00014;
 
 /**
  * Cursor influence. Deliberately no positional displacement — pushing cells
@@ -86,6 +96,16 @@ export const HIGHLIGHT_ALPHA = 0.55;
  * piece of design than the rest of the page.
  */
 export const HIGHLIGHT_TINT = "#ffdcc0";
+
+/**
+ * Device-pixel budget for the portrait canvas, per frame.
+ *
+ * Generous enough that any ordinary laptop or 1080p display renders at its
+ * native ratio; a 4K or 5K panel steps down to 1 rather than trying to fill
+ * 15M+ pixels every frame. Fill has been the dominant cost of this piece
+ * throughout, well ahead of the per-cell maths.
+ */
+export const MAX_DEVICE_PX = 9_500_000;
 
 /** Painter's-algorithm buckets. Cheaper than a true sort, and enough at ±18°. */
 export const DEPTH_BINS = 96;

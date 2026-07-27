@@ -34,8 +34,16 @@ pipeline. It is composed from two cues that happen to agree on a portrait:
 The mix was swept in `tools/sweep_cloud.py`. A dome-dominant mix sculpts the
 face into an abstract mass; a relief-dominant mix keeps the eye/nose/lip
 structure readable but flattens the volume. The shipped weights sit between.
-**This holds up because the piece only rotates ±18°. It would fall apart at a
-profile view.**
+**This holds up because the piece only rotates ±9° in yaw. It would fall apart
+at a profile view.**
+
+Yaw is the smaller limit of the two on purpose. Under yaw the near and far cells
+slide in *opposite* directions — the piece does not translate, its centroid
+moves about 4px across the whole sweep — and on a symmetric subject that
+counter-slide reads as the face warping rather than turning. A photographed head
+hides it: a nose and an off-centre part sell the rotation. A mask has nothing
+asymmetric to sell it with. Pitch has no such problem; the same parallax reads
+as a nod.
 
 **Per frame**, in `components/ascii-3d.tsx`: every cell is rotated, perspective
 projected, depth-sorted into 96 buckets (a counting sort — cheaper than a true
@@ -67,12 +75,22 @@ loop is then pure `drawImage` with zero canvas state changes.
 > resamples. Measured with ~6.7k sprites: **24 fps scaled against 118 fps at
 > 1:1.** Depth is carried by the shading pass instead, which is free.
 
-> **Device pixels are the thing to watch.** Both canvases fill the viewport, so
-> on a retina display at `dpr: 2` they were ~14M device pixels cleared, drawn
-> and composited every frame — measured at 50 ms/frame (20 fps) while a blank
-> tab in the same browser ran at 145 fps. The portrait is capped at `dpr 1.5`
-> and the backdrop pinned to `dpr 1`, which took it to ~21 ms/frame (48 fps) at
-> 1800x980. If you raise either cap, re-measure.
+> **Device pixels are the thing to watch, but the ratio must stay whole.**
+> Both canvases fill the viewport, so on a retina display at `dpr: 2` they were
+> ~14M device pixels cleared, drawn and composited every frame — measured at
+> 50 ms/frame (20 fps) while a blank tab in the same browser ran at 145 fps.
+>
+> The fix at the time was a `dpr 1.5` cap on the portrait, and that was half
+> wrong: it bought the frame budget back, and it made every glyph soft, because
+> a canvas rendered at 1.5 on a 2x display is rescaled by the compositor before
+> you ever see it. The portrait now picks the largest *whole* ratio whose area
+> fits `MAX_DEVICE_PX`, so common displays get a true 1:1 and only very large
+> panels step down. The backdrop stays pinned at `dpr 1`.
+
+> **Round glyph destinations to whole device pixels.** `drawImage` resamples a
+> fractional destination even when source and dest are the same size. It blurs
+> every glyph, and worse, adjacent cells land on different sub-pixel phases so
+> they crawl against each other as the model turns.
 
 **The cursor highlight** is a tint-only second pass over cells within a radius,
 in a single light skin tone (`HIGHLIGHT_TINT`) — it should read as a lamp

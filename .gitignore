@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+tools/.venv/
+tools/__pycache__/
+tools/frames/
+tools/frames_gif/
+tools/cloud_preview.png
+tools/cloud_sweep.png
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# rendered artifacts, regenerable from tools/
+exports/

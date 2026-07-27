@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useState } from "react";
+
+import Ascii3D, { type Stats } from "@/components/ascii-3d";
+import AsciiBackdrop from "@/components/ascii-backdrop";
+import BootOverlay from "@/components/boot-overlay";
+import Marquee from "@/components/marquee";
+import Scramble from "@/components/scramble";
+
+const NAME = "Irshit Mukherjee";
+const POSITION = "Founding Engineer at Cosx";
+const ROLE = "Backend Developer · AI Architect";
+const QUOTE = "Everything comes at a price to pay.";
+
+/**
+ * The loader wipes over 900ms and the page fades in behind it, so the decode
+ * waits that out — otherwise it plays while the content is still hidden.
+ */
+const REVEAL = 950;
+
+const TICKER = [
+  "Irshit",
+  "Founding Engineer at Cosx",
+  "AI Architect",
+  "Backend Developer",
+  "Everything comes at a price to pay",
+  "Systems · Scale · Architecture",
+] as const;
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex gap-3">
+      <span className="label w-20 shrink-0 text-ink/25">{k}</span>
+      <span className="label text-ink/50 tabular-nums">{v}</span>
+    </div>
+  );
+}
+
+export default function Page() {
+  const [booted, setBooted] = useState(false);
+  const [stats, setStats] = useState<Stats>({ fps: 0, cells: 0, grid: "— × —" });
+  const [failed, setFailed] = useState(false);
+
+  const onDone = useCallback(() => setBooted(true), []);
+  const onStats = useCallback((s: Stats) => setStats(s), []);
+  const onError = useCallback(() => setFailed(true), []);
+
+  return (
+    <>
+      <BootOverlay onDone={onDone} />
+      <AsciiBackdrop />
+
+      {/* scrim between field and portrait, so the silhouette sits on clean black */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-[5]"
+        style={{
+          background:
+            "radial-gradient(closest-side at 50% 48%, #08080a 0%, #08080a 46%, rgba(8,8,10,0.86) 66%, rgba(8,8,10,0) 100%)",
+        }}
+      />
+
+      <main
+        className={[
+          "fixed inset-0 flex flex-col transition-opacity duration-500 delay-350",
+          booted ? "opacity-100" : "opacity-0",
+        ].join(" ")}
+      >
+        <div className="relative min-h-0 flex-1">
+          {/* portrait — centred in the stage */}
+          <div className="absolute inset-0">
+            {failed ? (
+              <div className="flex size-full items-center justify-center">
+                <p className="label text-ink/40">cloud.png missing from /public</p>
+              </div>
+            ) : (
+              <Ascii3D
+                src="/cloud.png"
+                active={booted}
+                onStats={onStats}
+                onError={onError}
+              />
+            )}
+          </div>
+
+          {/* Scrims behind the type — the ASCII field is busy enough to swallow
+              small mono text without them. They run in different directions by
+              breakpoint: on a phone the text sits above the portrait rather than
+              beside it, and the sideways gradient was full-width there, which
+              greyed out the whole piece instead of just backing the header. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-56 sm:hidden"
+            style={{
+              background:
+                "linear-gradient(to bottom, #08080a 0%, rgba(8,8,10,0.92) 45%, rgba(8,8,10,0) 100%)",
+            }}
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 hidden w-[42%] sm:block lg:w-[36%]"
+            style={{
+              background:
+                "linear-gradient(to right, #08080a 0%, rgba(8,8,10,0.94) 55%, rgba(8,8,10,0) 100%)",
+            }}
+          />
+
+          {/* identity — left column, over the portrait */}
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex w-full flex-col justify-between p-6 sm:w-[34%] lg:w-[29%] sm:p-8">
+            <div>
+              <div className="flex items-center gap-3">
+                <i className="size-3 shrink-0 bg-accent" />
+                <Scramble
+                  text={NAME}
+                  active={booted}
+                  delay={REVEAL}
+                  replayOnHover
+                  className="label-lg text-ink"
+                />
+              </div>
+              <Scramble
+                text={POSITION}
+                active={booted}
+                delay={REVEAL + 220}
+                replayOnHover
+                className="label mt-2.5 block text-accent"
+              />
+              <Scramble
+                text={ROLE}
+                active={booted}
+                delay={REVEAL + 380}
+                replayOnHover
+                className="label mt-1 block text-ink/35"
+              />
+            </div>
+
+            <figure className="hidden border-l-2 border-accent/50 pl-5 sm:block">
+              <blockquote className="text-[24px] leading-snug text-ink/80">
+                <Scramble text={QUOTE} active={booted} delay={REVEAL + 560} stagger={26} replayOnHover />
+              </blockquote>
+              <figcaption className="label mt-3 text-ink/30">
+                <Scramble text="On architecture" active={booted} delay={REVEAL + 900} />
+              </figcaption>
+            </figure>
+
+            <div>
+              <div className="mb-4 hidden space-y-1.5 lg:block">
+                <Row k="Grid" v={stats.grid} />
+                <Row k="Cells" v={stats.cells ? stats.cells.toLocaleString() : "—"} />
+                <Row k="Render" v={stats.fps ? `${stats.fps} fps` : "—"} />
+              </div>
+
+              <div className="label text-ink/30">Move to orbit · drag to spin</div>
+            </div>
+          </div>
+        </div>
+
+        <Marquee items={TICKER} />
+      </main>
+    </>
+  );
+}

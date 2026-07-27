@@ -183,30 +183,34 @@ tools/.venv/bin/pip install numpy pillow scipy pyobjc-framework-Vision pyobjc-fr
 tools/.venv/bin/python tools/make_cloud.py --preview   # -> public/cloud.png
 tools/.venv/bin/python tools/make_cloud.py --cols 80   # coarser grid, bigger glyphs
 tools/.venv/bin/python tools/sweep_cloud.py            # depth parameter sweep
+
+# what this branch ships
+tools/.venv/bin/python tools/make_cloud.py \
+    --src source/oni.png --cols 80 --auto-exposure --gamma 0.8
 ```
+
+**The subject is a flag, not a constant.** `--src` takes any RGBA image and
+uses its alpha as the matte, so swapping subjects never means editing the
+script or overwriting the one currently shipping.
+
+**Non-photographic sources need `--auto-exposure`.** `EXPOSURE_LO/HI` are
+hand-set for the portrait, whose luminance already spans most of the range.
+The oni artwork sits in a narrow band of mid-greys; through the fixed
+constants it used only the bottom third of the ramp and the whole mask came
+out as `-` and `=`. `--auto-exposure` maps density across the source's own
+2–98 percentile instead. `--gamma 0.8` then lifts the mid-tones, which line
+art needs and a photograph does not — it took the proportion of bright glyphs
+from 35% to 45%.
 
 `--preview` renders the cloud from three angles in software, so the depth can
 be judged before touching the browser.
 
-**The oni mask** is on the `oni-mask` branch, baked by `tools/make_oni.py`:
-
-```bash
-tools/.venv/bin/python tools/make_oni.py --preview   # -> public/cloud.png
-```
-
-It writes the same three channels, so the renderer needs no changes to draw it.
-The difference is where depth comes from. `make_cloud.py` has a photograph and
-no depth, so it estimates one and the piece is capped at +/-18 degrees as a
-result; the mask is modelled as an explicit height field, so its depth is exact
-and its density is derived *from* that surface rather than the other way round.
-If the rotation limits are ever opened up, this is the subject that can take it.
-
-Two things it got wrong first, both visible only once composited: horns swept
-too far outward read as wings pinned to the temples rather than horns, and a
-mouth opening as wide as the jaw leaves two slivers holding the chin on, so the
-chin reads as a detached lump. It also has to crop to its own bounding box for
-the same reason the photo does — authored in a fixed box it drew at about 70%
-of the width the portrait had.
+**`tools/make_oni.py`** models an oni as an explicit height field instead of
+baking a picture of one. It is not what this branch ships — the supplied
+artwork beat it — but it is kept because its depth is *exact* rather than
+estimated, and the +/-18 degree rotation cap exists only because the
+photographic path has to guess. If those limits are ever opened up, that is the
+subject that can take it.
 
 **`--cols` is the glyph-size knob.** Glyph size on screen is `scale / cols`, so
 the only way to make the ASCII bigger without making the portrait bigger is to

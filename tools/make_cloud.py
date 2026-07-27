@@ -103,8 +103,8 @@ def norm(a: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 
 def build(cols: int, dome_w=DOME_W, broad_w=BROAD_W, detail_w=DETAIL_W,
-          gamma=1.0):
-    im = crop_to_subject(Image.open(SRC).convert("RGBA"))
+          gamma=1.0, src: Path = SRC, auto_exposure: bool = False):
+    im = crop_to_subject(Image.open(src).convert("RGBA"))
     rows = max(2, round(cols * (im.height / im.width) / CHAR_ASPECT))
 
     small = np.asarray(im.resize((cols, rows), Image.LANCZOS), np.float32) / 255.0
@@ -116,7 +116,15 @@ def build(cols: int, dome_w=DOME_W, broad_w=BROAD_W, detail_w=DETAIL_W,
     lum = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
 
     # ── density ───────────────────────────────────────────────────────
-    density = np.clip((lum - EXPOSURE_LO) / (EXPOSURE_HI - EXPOSURE_LO), 0, 1)
+    # EXPOSURE_LO/HI are hand-set for the portrait, whose luminance already
+    # spans most of the range. Any other subject probably does not: the oni
+    # artwork sits in a narrow mid-grey band and mapped through the fixed
+    # constants it used only the bottom third of the ramp, so most of the mask
+    # came out as '-' and '=' and the piece read as flat and dim.
+    lo, hi = EXPOSURE_LO, EXPOSURE_HI
+    if auto_exposure and (m_raw > 0.5).any():
+        lo, hi = np.percentile(lum[m_raw > 0.5], (2, 98))
+    density = np.clip((lum - lo) / max(hi - lo, 1e-6), 0, 1)
     density = np.power(density, gamma)
     density = np.where(matte > 0.02, np.maximum(density, FLOOR), 0.0)
 
@@ -223,13 +231,23 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cols", type=int, default=COLS)
     ap.add_argument("--preview", action="store_true")
+    # The subject is a flag, not a constant, so swapping it never means editing
+    # (or overwriting) the one that is currently shipping.
+    ap.add_argument("--src", type=Path, default=SRC,
+                    help="RGBA source; its alpha is the matte")
+    ap.add_argument("--auto-exposure", action="store_true",
+                    help="map density across the source's own 2-98 percentile")
+    # <1 lifts the mid-tones. Line art spends most of its range in the middle
+    # and comes out reading dimmer than a photograph at the same exposure.
+    ap.add_argument("--gamma", type=float, default=1.0)
     args = ap.parse_args()
 
-    if not SRC.exists():
-        print(f"missing {SRC}", file=sys.stderr)
+    if not args.src.exists():
+        print(f"missing {args.src}", file=sys.stderr)
         return 1
 
-    cols, rows, density, depth, matte, im = build(args.cols)
+    cols, rows, density, depth, matte, im = build(
+        args.cols, src=args.src, auto_exposure=args.auto_exposure, gamma=args.gamma)
     write_cloud(cols, rows, density, depth, matte)
     print(f"wrote {OUT.relative_to(ROOT)}  grid {cols}x{rows}  "
           f"(source crop {im.width}x{im.height})")

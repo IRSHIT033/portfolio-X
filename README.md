@@ -188,6 +188,26 @@ tools/.venv/bin/python tools/sweep_cloud.py            # depth parameter sweep
 `--preview` renders the cloud from three angles in software, so the depth can
 be judged before touching the browser.
 
+**The oni mask** is on the `oni-mask` branch, baked by `tools/make_oni.py`:
+
+```bash
+tools/.venv/bin/python tools/make_oni.py --preview   # -> public/cloud.png
+```
+
+It writes the same three channels, so the renderer needs no changes to draw it.
+The difference is where depth comes from. `make_cloud.py` has a photograph and
+no depth, so it estimates one and the piece is capped at +/-18 degrees as a
+result; the mask is modelled as an explicit height field, so its depth is exact
+and its density is derived *from* that surface rather than the other way round.
+If the rotation limits are ever opened up, this is the subject that can take it.
+
+Two things it got wrong first, both visible only once composited: horns swept
+too far outward read as wings pinned to the temples rather than horns, and a
+mouth opening as wide as the jaw leaves two slivers holding the chin on, so the
+chin reads as a detached lump. It also has to crop to its own bounding box for
+the same reason the photo does — authored in a fixed box it drew at about 70%
+of the width the portrait had.
+
 **`--cols` is the glyph-size knob.** Glyph size on screen is `scale / cols`, so
 the only way to make the ASCII bigger without making the portrait bigger is to
 bake fewer columns. The shipped grid is 80×50 (2,306 cells); 128 was the

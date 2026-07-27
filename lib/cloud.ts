@@ -185,8 +185,16 @@ export const WORD_TICK_MS = 110;
  */
 export const WORD_TICK_SPREAD = 9;
 
-/** Centre of the rings — the head, not the model box. */
-export const WORD_CENTER_X = 0.12;
+/**
+ * Centre of the rings, in model units.
+ *
+ * 0.12 while the subject was the photograph, whose head sat right of centre in
+ * the frame. The oni mask is modelled symmetrically and crops to its own
+ * bounding box, so it is centred and this is not. Re-measure it whenever the
+ * subject changes — the rings orbit this point, not the drawn mass, and
+ * getting it wrong is not obvious until you notice the orbit is lopsided.
+ */
+export const WORD_CENTER_X = 0.0;
 
 /**
  * Headroom the fit reserves per ring, over its nominal radius.

@@ -321,15 +321,41 @@ export const WORD_CENTER_X = 0.0;
 const RING_BULGE = 1.3;
 
 /**
- * Largest ring scale that keeps every ring wholly inside the frame.
+ * How far past the left and right edges a ring may run on a portrait stage,
+ * as a multiple of the half-width.
+ *
+ * Fitting a ring wholly inside the frame is right on a landscape stage and
+ * wrong on a phone. There the subject is fit to the *width*, so the width is
+ * also what the ring has to fit inside, and it collapses: measured at 390x780
+ * the scale bound out at 0.350, putting the inner ring's radius at 0.393 model
+ * units against a mask half-width of 0.391. The rings landed exactly on the
+ * silhouette and read as a hoop welded to the mask rather than as an orbit
+ * around it. Meanwhile the vertical budget sat at five times what was used.
+ *
+ * Letting the arcs leave the frame sideways costs the least of any fix. The
+ * left and right extremes of an orbit are its most foreshortened part, moving
+ * fastest and carrying the least legible type — a ring reads as a ring from the
+ * near and far arcs, which stay on screen.
+ */
+const RING_OVERFLOW_X = 1.6;
+
+/**
+ * Largest ring scale that keeps every ring in frame.
  *
  * Solved per ring on both axes rather than assumed, because which axis binds
  * changes with the viewport: height on a landscape stage, width on a phone.
  * Returning the minimum means the radii above can be set for the look and this
  * pulls them in only where a viewport cannot afford them.
+ *
+ * The horizontal allowance opens up as the stage gets taller than it is wide,
+ * and is exactly 1 on anything landscape — so this changes nothing on a desktop
+ * and everything on a phone.
  */
 export function ringScaleFor(halfWidthModel: number, halfHeightModel: number): number {
-  const roomX = halfWidthModel / RING_BULGE - Math.abs(WORD_CENTER_X);
+  const portrait = Math.min(1, Math.max(0, halfHeightModel / halfWidthModel - 1));
+  const overflow = 1 + (RING_OVERFLOW_X - 1) * portrait;
+
+  const roomX = (halfWidthModel * overflow) / RING_BULGE - Math.abs(WORD_CENTER_X);
   const roomY = halfHeightModel / RING_BULGE;
   let s = 1;
   for (const r of WORD_RINGS) {

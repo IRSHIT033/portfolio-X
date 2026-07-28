@@ -28,6 +28,56 @@ const TICKER = [
   "Systems · Scale · Architecture",
 ] as const;
 
+/**
+ * Brand marks as inline paths rather than an icon package: the piece ships two
+ * icons total, and the CSP-free, request-free version of two icons is two
+ * strings. Both are 24-unit viewBoxes so they share one wrapper.
+ */
+const LINKS = [
+  {
+    label: "LinkedIn",
+    href: "https://www.linkedin.com/in/irshit-mukherjee-693a99219/",
+    path:
+      "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 " +
+      "2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 " +
+      "4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 " +
+      "4.125zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 " +
+      "23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0z",
+  },
+  {
+    label: "X",
+    href: "https://x.com/irshit0",
+    path:
+      "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 " +
+      "1.153h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z",
+  },
+] as const;
+
+function Social() {
+  return (
+    // The identity column is pointer-events-none so the portrait can be dragged
+    // through it; these have to opt back in or they are not clickable.
+    <ul className="pointer-events-auto -ml-2 mb-4 flex items-center gap-1">
+      {LINKS.map((l) => (
+        <li key={l.label}>
+          <a
+            href={l.href}
+            target="_blank"
+            rel="noreferrer noopener"
+            aria-label={l.label}
+            title={l.label}
+            className="inline-flex size-9 items-center justify-center text-ink/30 transition-colors duration-200 hover:text-accent focus-visible:text-accent focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden className="size-4 fill-current">
+              <path d={l.path} />
+            </svg>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex gap-3">
@@ -150,6 +200,8 @@ export default function Page() {
                 <Row k="Points" v={stats.cells ? stats.cells.toLocaleString() : "—"} />
                 <Row k="Render" v={stats.fps ? `${stats.fps} fps` : "—"} />
               </div>
+
+              <Social />
 
               <div className="label text-ink/30">Move to orbit · drag to spin</div>
             </div>

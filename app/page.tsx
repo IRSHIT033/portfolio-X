@@ -72,11 +72,11 @@ export default function Page() {
           <div className="absolute inset-0">
             {failed ? (
               <div className="flex size-full items-center justify-center">
-                <p className="label text-ink/40">cloud.png missing from /public</p>
+                <p className="label text-ink/40">cloud.bin missing from /public</p>
               </div>
             ) : (
               <Ascii3D
-                src="/cloud.png"
+                src="/cloud.bin"
                 active={booted}
                 onStats={onStats}
                 onError={onError}
@@ -109,8 +109,8 @@ export default function Page() {
           {/* identity — left column, over the portrait */}
           <div className="pointer-events-none absolute inset-y-0 left-0 flex w-full flex-col justify-between p-6 sm:w-[34%] lg:w-[29%] sm:p-8">
             <div>
-              <div className="flex items-center gap-3">
-                <i className="size-3 shrink-0 bg-accent" />
+              <div className="flex items-center gap-2.5">
+                <i className="size-2 shrink-0 bg-accent" />
                 <Scramble
                   text={NAME}
                   active={booted}
@@ -135,8 +135,8 @@ export default function Page() {
               />
             </div>
 
-            <figure className="hidden border-l-2 border-accent/50 pl-5 sm:block">
-              <blockquote className="text-[24px] leading-snug text-ink/80">
+            <figure className="hidden border-l-2 border-accent/50 pl-4 sm:block">
+              <blockquote className="text-[17px] leading-snug text-ink/80">
                 <Scramble text={QUOTE} active={booted} delay={REVEAL + 560} stagger={26} replayOnHover />
               </blockquote>
               <figcaption className="label mt-3 text-ink/30">
@@ -147,7 +147,7 @@ export default function Page() {
             <div>
               <div className="mb-4 hidden space-y-1.5 lg:block">
                 <Row k="Grid" v={stats.grid} />
-                <Row k="Cells" v={stats.cells ? stats.cells.toLocaleString() : "—"} />
+                <Row k="Points" v={stats.cells ? stats.cells.toLocaleString() : "—"} />
                 <Row k="Render" v={stats.fps ? `${stats.fps} fps` : "—"} />
               </div>
 

@@ -1,11 +1,18 @@
 /**
  * 3D ASCII cloud — shared constants and helpers.
  *
- * The portrait is baked once by tools/make_cloud.py into public/cloud.png,
- * one pixel per ASCII cell (R = density, G = depth, B = coverage). At runtime
- * every cell is a billboarded glyph in 3D, rotated and projected per frame.
+ * The subject is baked once by tools/make_glb.py into public/cloud.bin: a cloud
+ * of points sampled off a real mesh, each carrying a position, a surface normal,
+ * an intrinsic tone and a coverage. At runtime the whole cloud is rotated,
+ * culled, lit and rasterised into a grid of character cells, once per frame.
  *
- * Constants here must match tools/make_cloud.py.
+ * The point cloud replaced a relief. Earlier subjects were baked as a cols x rows
+ * PNG — one pixel per cell, depth in the green channel — which made them a
+ * height field seen from the front, so the piece could only be turned about
+ * +/-9 degrees before it read as warping rather than rotating. Real geometry
+ * has no such limit and this turns all the way round.
+ *
+ * Constants here must match tools/make_glb.py.
  */
 
 export const RAMP = " .:-=+*#%@";
@@ -13,24 +20,16 @@ export const RAMP = " .:-=+*#%@";
 /** Glyph height ÷ glyph width. Monospace advance is ~0.6em. */
 export const CHAR_ASPECT = 1.8;
 
-/**
- * Z displacement applied to the baked depth, in model units.
- *
- * Raised from 0.26: at that amplitude the relief was shallow enough that
- * rotating the model mostly slid it sideways instead of turning a solid. It
- * does not go higher than this — the projected cell spacing grows with depth,
- * and past roughly this much the sheet pulls apart into loose dots.
- */
-export const Z_AMP = 0.34;
-
 /** Perspective strength. 0 would be orthographic. */
 export const PERSP_K = 0.44;
 
 /**
  * Key light for the shading pass, in camera space: +x right, +y down, +z away
  * from the viewer. Up, to the left and slightly in front — a standard portrait
- * key, placed to agree with the light already in the photograph rather than
- * fighting it.
+ * key. It was originally placed to agree with the light baked into the
+ * photograph this piece started from; with a mesh there is nothing to agree
+ * with, and it stays here because a high-left key is simply what reads on a
+ * face.
  */
 const LIGHT_RAW: readonly [number, number, number] = [-0.5, -0.62, -0.6];
 const LIGHT_LEN = Math.hypot(...LIGHT_RAW);
@@ -39,18 +38,43 @@ export const LIGHT_Y = LIGHT_RAW[1] / LIGHT_LEN;
 export const LIGHT_Z = LIGHT_RAW[2] / LIGHT_LEN;
 
 /**
- * Shading mix. The baked density already carries the photograph's own lighting
- * — it decides *which* glyph each cell gets — so this pass only modulates
- * brightness. Ambient stays high and diffuse moderate for that reason: a full
- * relight on top of the original would read as muddy rather than sculpted.
+ * Shading mix.
+ *
+ * This pass now chooses the glyph as well as the brightness, which is what sets
+ * the ambient so much lower than the 0.5 the relief used. There, the baked
+ * density picked the character and shading only modulated it, so a high floor
+ * cost nothing. Here `AMBIENT + RIM` is a floor on the *ramp*: at the old values
+ * no front-facing surface could land below 0.84, the top two characters of ten,
+ * and the whole mask came back as '%' and '@'.
+ *
+ * Letting the light choose the character is the point of a subject that turns.
+ * A cell has to change glyph as its surface rotates into the key and out again;
+ * a fixed baked density would slide the same characters around the screen.
  */
-export const AMBIENT = 0.5;
-export const DIFFUSE = 0.58;
+export const AMBIENT = 0.2;
+export const DIFFUSE = 0.82;
 /** Grazing-angle term. Lights the silhouette, which is what sells the volume. */
 export const RIM = 0.34;
 
-/** How hard the baked depth gradient tips the surface normal. */
-export const NORMAL_GAIN = 1.9;
+/**
+ * Character cells across the model box.
+ *
+ * Higher than the relief's 80 because the boxes are not the same box. That one
+ * was cropped to the subject; this one is a bounding *sphere*, since the model
+ * has to stay inside it at every angle — so the subject spans only about 60% of
+ * it and needs the extra cells back to hold the same apparent detail.
+ */
+export const GRID_COLS = 124;
+
+/**
+ * How far the normal must face away before a point is dropped, in cos units.
+ *
+ * Slightly past zero rather than at it. The mask is a closed shell, so its far
+ * side projects into the same cells as its near side, and points near the
+ * silhouette have normals hovering around perpendicular — culling exactly at 0
+ * makes those flicker in and out as the model turns.
+ */
+export const CULL_BIAS = 0.05;
 
 /** Nearness → brightness. persp spans roughly 0.87–1.17 across a full swing. */
 export const NEAR_LO = 0.87;
@@ -59,19 +83,28 @@ export const NEAR_SPAN = 0.3;
 export const NEAR_MIX = 0.34;
 
 /**
- * Rotation limits, radians. Depth is estimated, not measured — it holds up at
- * this range and would fall apart near a profile view.
+ * How far the *pointer* may lean the model, radians.
  *
- * Yaw is deliberately the smaller of the two now. Under yaw the near and far
- * cells slide in *opposite* directions — the piece does not translate, its
- * centroid moves about 4px across the whole sweep — and on a symmetric subject
- * that counter-slide reads as the face warping rather than turning. A
- * photographed head hides it, because a nose and an off-centre part sell the
- * rotation; a mask has nothing asymmetric to sell it with. Pitch has no such
- * problem: the same parallax reads as a nod.
+ * These were 0.16 and 0.15 and were a limit on the piece, not a choice: depth
+ * was estimated from a photograph and anything past a slight turn tore. Real
+ * geometry has no such ceiling, so what is left here is only how much authority
+ * to give a cursor that is mostly on its way somewhere else. Dragging is not
+ * bounded at all, and the idle spin below turns it through the full circle
+ * regardless.
  */
-export const MAX_YAW = 0.16;
-export const MAX_PITCH = 0.15;
+export const MAX_YAW = 0.5;
+export const MAX_PITCH = 0.28;
+
+/**
+ * Constant yaw drift, radians/ms — a full turn in about 75 seconds.
+ *
+ * A subject that can only be seen from one side does not need this; one that
+ * turns does, because nothing else tells you it is a solid. Slow enough to read
+ * as drift rather than as an animation demanding attention, and it means the
+ * back of the mask — which is a real, hollow, modelled surface — comes round on
+ * its own instead of only for whoever thinks to drag it.
+ */
+export const IDLE_SPIN = 0.0000838;
 
 /** How fast rotation chases the pointer. Higher = snappier. */
 export const EASE = 0.045;
@@ -82,9 +115,9 @@ export const IDLE_PITCH = 0.045;
 export const IDLE_SPEED = 0.00014;
 
 /**
- * Cursor influence. Deliberately no positional displacement — pushing cells
- * apart tears a hole in the portrait. This is a tint only: a soft iridescent
- * highlight laid over the glyphs that are already there.
+ * Cursor influence, as a radius in model units. Deliberately no positional
+ * displacement — pushing cells apart tears a hole in the subject. What it does
+ * instead is light: a brightness lift (see HOVER_LIFT) under a warm tint.
  */
 export const HOVER_RADIUS = 0.22;
 /** Peak opacity of the highlight pass. Kept low; it should read as sheen. */
@@ -107,13 +140,19 @@ export const HIGHLIGHT_TINT = "#ffdcc0";
  */
 export const MAX_DEVICE_PX = 9_500_000;
 
-/** Painter's-algorithm buckets. Cheaper than a true sort, and enough at ±18°. */
+/**
+ * Painter's-algorithm buckets, cheaper than a true sort.
+ *
+ * The mask no longer relies on this to sort itself — the cell z-buffer resolves
+ * its own surfaces exactly. What is left for the buckets is interleaving the
+ * mask's cells with the ring glyphs, which is a much coarser problem.
+ */
 export const DEPTH_BINS = 96;
 
 /**
  * Deterministic 0..1 from two integers.
  *
- * Not Math.random(): both the decode and the cursor churn are recomputed every
+ * Not Math.random(): the decode churn and the ring flicker are recomputed every
  * frame, so a fresh random per frame would re-roll far faster than the tick
  * throttle and turn into flicker. Hashing (cell, tick) holds each glyph still
  * inside its window — the same reason `scramble.tsx` does it.
@@ -139,15 +178,24 @@ export const DECODE_JITTER = 0.42;
 /** Re-roll interval for unresolved glyphs. Per-frame is unreadable. */
 export const DECODE_TICK_MS = 42;
 
-/** ── cursor churn ───────────────────────────────────────────────────── */
+/** ── cursor ─────────────────────────────────────────────────────────── */
 
 /**
- * Peak fraction of cells churning at the centre of the cursor. Not 1: the face
- * has to stay legible under your own pointer, and a full dissolve just erases
- * the subject where you are looking hardest.
+ * How much the cursor lifts the shading under it, at its centre.
+ *
+ * This replaced a glyph churn — a fraction of the cells inside the radius were
+ * re-rolled to random characters on a tick. That read as damage rather than as
+ * light: the cursor appeared to be corrupting the subject, and because the
+ * re-roll was per cell and per tick it flickered against the smooth tint pass
+ * laid over the top of it.
+ *
+ * A lift is the better instrument now that the glyph comes off the live shading
+ * rather than a baked density. Brightening a cell walks it *up the ramp* — ':'
+ * to '=' to '*' to '@' — so the characters still change under the pointer, but
+ * monotonically and in step with their neighbours. The subject reads as being
+ * lit rather than glitched, which is also what the tint pass was always doing.
  */
-export const CHURN_PEAK = 0.55;
-export const CHURN_TICK_MS = 55;
+export const HOVER_LIFT = 0.62;
 
 /** ── words in orbit ─────────────────────────────────────────────────── */
 
@@ -191,11 +239,57 @@ export const WORD_RINGS: readonly WordRing[] = [
 ] as const;
 
 /**
- * Alphabet of the stream. Same set as `scramble.tsx`, plus two spaces — without
- * gaps the ring is an unbroken bar of characters rather than something with the
- * cadence of data.
+ * What the rings carry: the site's own line, transliterated into katakana.
+ *
+ * Katakana rather than hiragana or kanji, and a transliteration rather than a
+ * translation, because that is what the script is actually for — Japanese
+ * reaches for katakana on foreign and machine words, so an English sentence
+ * written in it is the idiomatic form rather than a costume. It also keeps the
+ * band even: every glyph is one em wide with roughly the same stroke count,
+ * where kanji would swing between two strokes and twenty.
+ *
+ * Interpuncts, not spaces, between the words. That is the real convention for
+ * katakana phrases, and it gives the ring a beat you can see from across the
+ * room even when the glyphs themselves are too small to read. The trailing one
+ * closes the loop — without it the tail butts straight into the head at the
+ * seam, which is the one place a rotating band gets read as broken.
  */
-export const WORD_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@*+=-/\\<>  ";
+export const WORD_TEXT = "エブリシング・カムズ・アット・ア・プライス・トゥ・ペイ・";
+
+/** The same line, for the fallback set. */
+export const WORD_TEXT_FALLBACK = "EVERYTHING COMES AT A PRICE TO PAY / ";
+
+/**
+ * Atlas alphabet: every glyph `WORD_TEXT` needs, plus the rest of the base 46
+ * and the long-vowel mark, which only ever appear through the flicker. Two
+ * trailing spaces for the same reason they were always there — a set with no
+ * gaps in it churns as an unbroken bar.
+ *
+ * Order is arbitrary and internal; nothing outside this file indexes it by
+ * hand. `wordStream` resolves the text against it.
+ */
+export const WORD_CHARS =
+  "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンブグズッゥプペー・  ";
+
+/**
+ * Latin set, used only where the browser cannot draw katakana at all (see
+ * `hasKatakana`). It does not have to match `WORD_CHARS` in length — the ring
+ * takes its glyph count from whichever set `wordStream` hands back.
+ */
+export const WORD_CHARS_FALLBACK = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@*+=-/\\<>  ";
+
+/**
+ * Chance a given slot shows noise instead of its letter on a given tick.
+ *
+ * The ring used to be pure churn, and the reason was sound: half of it is on
+ * the far side, where the sequence runs backwards and legible text reads as a
+ * bug. What makes the line survivable there is that the far half is already
+ * dimmed to `WORD_FLOOR`, so backwards katakana lands as texture rather than as
+ * a mistake. Keeping a few percent of the slots rolling is what stops the near
+ * half going the other way and reading as a printed label — it still has to
+ * look like a signal being decoded.
+ */
+export const WORD_FLICKER = 0.07;
 
 /** Base re-roll interval per character, ms. */
 export const WORD_TICK_MS = 110;
@@ -247,7 +341,61 @@ export function ringScaleFor(halfWidthModel: number, halfHeightModel: number): n
 }
 
 /** Letter-spacing as a multiple of the glyph advance. */
-export const WORD_TRACKING = 1.35;
+export const WORD_TRACKING = 1.15;
+
+/**
+ * Ring cell, as a multiple of the portrait cell. Square — a katakana glyph is a
+ * 1em box, not the tall narrow slot a monospace latin sits in.
+ *
+ * The ring used to inherit the portrait's cell outright, and that was fine only
+ * because latin at this size is a few strokes that survive being tiny. The
+ * portrait cell is `scale / cols`, which at a 100-column grid on a 1x display
+ * is *four device pixels*. Katakana in four pixels is not a small glyph, it is
+ * a grey smudge — the ring came back looking like a dotted line.
+ *
+ * So the ring's type is decoupled from the grid. Nothing forces the two to
+ * match: the ring indexes its own atlas and its slots are placed by angle, so
+ * the only real constraint is that neighbours do not collide, which is
+ * `WORD_TRACKING`'s job. 3x lands the katakana around 12 CSS px on any display
+ * — legible, and still clearly secondary to the portrait it orbits.
+ *
+ * Staying a multiple of `tw` rather than a fixed pixel size is what keeps it
+ * consistent across dpr: `tw` already carries the device ratio.
+ *
+ * 4.4, from 3.0, and only about a quarter of that is the type actually getting
+ * bigger. The rest is standing still, against two changes pulling in opposite
+ * directions: the grid went from 80 columns to 124, which shrinks `tw`, while
+ * `scale` grew by a third when the fit moved from the relief's cropped box to a
+ * bounding sphere. Net, an unchanged 3.0 would have come out slightly small —
+ * and the 6.0 this was first set to, sized against the grid alone, put katakana
+ * across the whole composition.
+ */
+export const WORD_TILE = 4.4;
+
+/**
+ * Fraction of the ring cell a glyph may fill, on both axes. The remainder is
+ * the gap that keeps a dense katakana from touching its neighbour's ink.
+ */
+const WORD_FIT = 0.94;
+
+/** Ring cell in device px, from the portrait's. Square, per `WORD_TILE`. */
+export function wordTileWidth(tw: number): number {
+  return Math.max(4, Math.round(tw * WORD_TILE));
+}
+
+/**
+ * Brightness floor and ceiling baked into the ring's atlas.
+ *
+ * The floor sits far below the portrait's 0.34, and that is the price of
+ * carrying a sentence instead of noise. Wrap text around a ring and half of it
+ * is on the far side running backwards — physically correct, and the previous
+ * floor left it bright enough to read, which is the worst of both: legible
+ * enough to try, reversed enough to look like a bug. At a tenth the far half
+ * drops to texture. You see a band that has a front and a back, and only the
+ * front asks to be read.
+ */
+const WORD_LEVEL_LO = 0.1;
+const WORD_LEVEL_HI = 1.26;
 
 /**
  * Depth → brightness for the ring type.
@@ -257,17 +405,31 @@ export const WORD_TRACKING = 1.35;
  */
 export const WORD_NEAR_LO = 0.86;
 export const WORD_NEAR_SPAN = 0.3;
-export const WORD_FLOOR = 0.08;
+/**
+ * 0.08 put the far half on atlas level *1*, not 0 — `(0.08 * LEVELS) | 0` is 1
+ * — so it never actually reached the floor the atlas provides for it, and the
+ * reversed text stayed readable. Anything under `1 / LEVELS` lands it on 0.
+ */
+export const WORD_FLOOR = 0.04;
 
 /**
  * How much of the canvas the model box occupies.
  *
  * Leaves headroom rather than filling the frame: perspective magnifies the near
- * face by up to 1.08 and yaw slides it sideways on top of that, so a tight fit
- * clips on the swing. The orbiting type needs a little more again — its upper
- * ring reaches about 0.62 once bulged, against the portrait's own 0.56.
+ * face by up to 1.08, so a tight fit clips as the mask turns.
+ *
+ * The box being fitted is a bounding *sphere*, which is the concession the full
+ * rotation costs. A box cropped to the subject holds it tighter, and that is
+ * what the relief did — but it is only sound while there is one viewing angle.
+ * Turn the model and a cropped box no longer contains it. The sphere does, at
+ * every angle, at the price of the subject spanning about 60% of it; `GRID_COLS`
+ * is raised to buy the character detail back.
+ *
+ * It used to be the *rings* that set this, not the subject. `ringScaleFor`
+ * already re-solves them against the viewport every layout, so giving the
+ * subject the room and letting the rings pull themselves in costs nothing.
  */
-export const MODEL_FIT = 0.84;
+export const MODEL_FIT = 0.93;
 
 /**
  * Brightness steps baked into the atlas, so per-cell drawing needs no
@@ -287,6 +449,109 @@ export const INK = "#f2f2f0";
 
 export const MONO_STACK =
   'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
+
+/**
+ * Font stack for the ring type. The mono stack has no Japanese coverage at all,
+ * so the katakana is drawn from whatever face the platform ships — Hiragino on
+ * macOS, Yu Gothic on Windows, Noto on Android and most Linux, with the mono
+ * stack still on the end to catch the fallback set's latin.
+ *
+ * All system faces, deliberately. A webfont would be a request that has to land
+ * before the atlas can be baked, and the atlas is baked on the first layout —
+ * we would either block the first frame on it or bake the wrong glyphs and not
+ * find out until someone looked.
+ */
+export const WORD_FONT_STACK =
+  '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", YuGothic, ' +
+  '"Noto Sans JP", "Noto Sans CJK JP", Meiryo, "MS Gothic", ' +
+  MONO_STACK;
+
+let katakanaOK: boolean | null = null;
+
+/**
+ * Whether this browser can actually draw katakana.
+ *
+ * Every current desktop and mobile OS ships a Japanese face, but one that does
+ * not would bake a ring of tofu into the atlas — and there is no second chance,
+ * since the atlas is drawn once at layout and blitted from then on. So render a
+ * glyph and compare its ink against U+FFFF: a permanent noncharacter, which no
+ * font is allowed to map, so whatever comes back for it *is* this browser's
+ * "missing glyph". Identical ink means the katakana is missing too.
+ *
+ * Two glyphs rather than one, because a latin face carrying a stray katakana it
+ * happens to have is not the same as a face that can set the script.
+ */
+export function hasKatakana(): boolean {
+  if (katakanaOK !== null) return katakanaOK;
+
+  const S = 24;
+  const cv = document.createElement("canvas");
+  cv.width = S;
+  cv.height = S;
+  // This probe is the one place in the piece that reads pixels back, and it
+  // does so three times in a row; without the hint Chrome warns and keeps the
+  // surface on the GPU, which makes each readback a stall.
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return (katakanaOK = false);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `${S - 4}px ${WORD_FONT_STACK}`;
+  ctx.fillStyle = "#fff";
+
+  // FNV-1a over the alpha channel — the fill is flat white, so alpha alone
+  // carries the whole shape.
+  const ink = (ch: string) => {
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillText(ch, S / 2, S / 2);
+    const d = ctx.getImageData(0, 0, S, S).data;
+    let h = 2166136261;
+    for (let i = 3; i < d.length; i += 4) {
+      h ^= d[i];
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  };
+
+  const missing = ink("￿");
+  katakanaOK = ink("ア") !== missing && ink("ヲ") !== missing;
+  return katakanaOK;
+}
+
+export type WordStream = {
+  /** Atlas alphabet actually in use. */
+  chars: string;
+  /** The line, as glyph indices into `chars`. */
+  index: Uint8Array;
+};
+
+let stream: WordStream | null = null;
+
+/**
+ * The line resolved against whichever alphabet this browser can draw.
+ *
+ * Resolving once, here, is what keeps the fallback from leaking outward: the
+ * ring asks for indices and a glyph count and never learns which script it got.
+ */
+export function wordStream(): WordStream {
+  if (stream) return stream;
+
+  const jp = hasKatakana();
+  const chars = jp ? WORD_CHARS : WORD_CHARS_FALLBACK;
+  const text = jp ? WORD_TEXT : WORD_TEXT_FALLBACK;
+
+  const index = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    // A character missing from the alphabet would be a typo in one of the two
+    // constants above; fall back to the blank rather than to glyph 0, so it
+    // shows up as a gap in the band instead of a plausible wrong letter.
+    const at = chars.indexOf(text[i]);
+    index[i] = at < 0 ? chars.length - 1 : at;
+  }
+
+  stream = { chars, index };
+  return stream;
+}
 
 /** Monochromatic ramp built from the site palette. */
 export const PALETTE_STOPS: readonly (readonly [number, readonly [number, number, number]])[] = [
@@ -315,124 +580,75 @@ export function paletteAt(t: number): [number, number, number] {
 }
 
 export type Cloud = {
-  cols: number;
-  rows: number;
-  /** Model-space position per active cell. */
+  /** Model-space position per point. */
   x: Float32Array;
   y: Float32Array;
   z: Float32Array;
-  /** Ramp index per active cell. */
-  glyph: Uint8Array;
-  /** Coverage 0..1 per active cell. */
-  cover: Float32Array;
-  /** Unit surface normal per active cell, model space. */
+  /** Unit surface normal per point, model space. Camera-facing reads nz < 0. */
   nx: Float32Array;
   ny: Float32Array;
   nz: Float32Array;
+  /** Intrinsic brightness — occlusion and paint, everything but the live light. */
+  tone: Float32Array;
+  /** Coverage 0..1 per point. */
+  cover: Float32Array;
   count: number;
 };
 
+/** 'ACL1' */
+const CLOUD_MAGIC = 0x41434c31;
+
 /**
- * Decode the baked texture into flat per-cell arrays.
- * Empty cells and cells whose glyph is a space are dropped here rather than
- * skipped every frame.
+ * Decode public/cloud.bin.
  *
- * Surface normals are derived here too. The baked texture has no normal
- * channel, but it does have depth, and this is the only place the cells are
- * still laid out as a grid — once they are flattened into the draw list a cell
- * no longer knows who its neighbours are, so the gradient has to be taken now.
+ * A flat buffer rather than a PNG read back through a canvas, which is what the
+ * relief used. That path cost a hack the format still carries a comment about:
+ * canvas readback premultiplies alpha, so a baker writing RGBA had to burn the
+ * alpha channel on a constant 255 or watch it corrupt the other three. Nothing
+ * here needs an image decoder, so nothing here pays for one.
+ *
+ * The typed-array views are copied out rather than kept. They are windows onto
+ * the fetched buffer, and holding them would pin the whole thing — including the
+ * int16 and int8 source ranges — for the life of the page.
  */
-export function decodeCloud(img: ImageData): Cloud {
-  const { width: cols, height: rows, data } = img;
-  const n = RAMP.length;
-  const aspectY = (rows / cols) * CHAR_ASPECT;
+export function decodeCloudBin(buf: ArrayBuffer): Cloud {
+  const head = new DataView(buf);
+  if (head.getUint32(0, false) !== CLOUD_MAGIC) {
+    throw new Error("cloud.bin: bad magic");
+  }
+  const count = head.getUint32(4, true);
 
-  // Depth, blurred across covered neighbours only.
-  //
-  // Two reasons not to differentiate the raw channel: it is 8-bit, and one LSB
-  // over one cell is about a quarter of the slope of real facial relief, so the
-  // normals would be mostly quantisation noise; and outside the silhouette the
-  // channel reads 0, which decodes as *nearest*, so an unguarded difference
-  // would flip every edge normal to face the wrong way.
-  const inside = (c: number, r: number) =>
-    c >= 0 && c < cols && r >= 0 && r < rows && data[(r * cols + c) * 4 + 2] > 5;
+  let o = 8;
+  const pos = new Int16Array(buf, o, count * 3);
+  o += count * 6;
+  const nrm = new Int8Array(buf, o, count * 3);
+  o += count * 3;
+  const toneRaw = new Uint8Array(buf, o, count);
+  o += count;
+  const coverRaw = new Uint8Array(buf, o, count);
 
-  const depth = new Float32Array(cols * rows);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!inside(c, r)) continue;
-      let sum = 0;
-      let w = 0;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (!inside(c + dc, r + dr)) continue;
-          sum += data[((r + dr) * cols + c + dc) * 4 + 1] / 255;
-          w++;
-        }
-      }
-      depth[r * cols + c] = w ? sum / w : data[(r * cols + c) * 4 + 1] / 255;
-    }
+  const x = new Float32Array(count);
+  const y = new Float32Array(count);
+  const z = new Float32Array(count);
+  const nx = new Float32Array(count);
+  const ny = new Float32Array(count);
+  const nz = new Float32Array(count);
+  const tone = new Float32Array(count);
+  const cover = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const p = i * 3;
+    x[i] = pos[p] / 65534;
+    y[i] = pos[p + 1] / 65534;
+    z[i] = pos[p + 2] / 65534;
+    nx[i] = nrm[p] / 127;
+    ny[i] = nrm[p + 1] / 127;
+    nz[i] = nrm[p + 2] / 127;
+    tone[i] = toneRaw[i] / 255;
+    cover[i] = coverRaw[i] / 255;
   }
 
-  // model units per cell step
-  const stepX = 1 / (cols - 1);
-  const stepY = aspectY / (rows - 1);
-
-  const x: number[] = [];
-  const y: number[] = [];
-  const z: number[] = [];
-  const glyph: number[] = [];
-  const cover: number[] = [];
-  const nx: number[] = [];
-  const ny: number[] = [];
-  const nz: number[] = [];
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const o = (r * cols + c) * 4;
-      const coverage = data[o + 2] / 255;
-      if (coverage <= 0.02) continue;
-
-      const density = data[o] / 255;
-      const gi = Math.min(n - 1, (density * n) | 0);
-      if (RAMP[gi] === " ") continue;
-
-      x.push(c / (cols - 1) - 0.5);
-      y.push((r / (rows - 1) - 0.5) * aspectY);
-      z.push((data[o + 1] / 255 - 0.5) * Z_AMP);
-      glyph.push(gi);
-      cover.push(coverage);
-
-      // central difference, falling back to this cell where a neighbour is
-      // outside the silhouette so the edge gets a flat normal, not a cliff
-      const here = depth[r * cols + c];
-      const at = (cc: number, rr2: number) => (inside(cc, rr2) ? depth[rr2 * cols + cc] : here);
-      const gx = ((at(c + 1, r) - at(c - 1, r)) * Z_AMP) / (2 * stepX);
-      const gy = ((at(c, r + 1) - at(c, r - 1)) * Z_AMP) / (2 * stepY);
-
-      // z grows away from the viewer, so the camera-facing normal is (gx, gy, -1)
-      const ux = gx * NORMAL_GAIN;
-      const uy = gy * NORMAL_GAIN;
-      const len = Math.hypot(ux, uy, 1) || 1;
-      nx.push(ux / len);
-      ny.push(uy / len);
-      nz.push(-1 / len);
-    }
-  }
-
-  return {
-    cols,
-    rows,
-    x: Float32Array.from(x),
-    y: Float32Array.from(y),
-    z: Float32Array.from(z),
-    glyph: Uint8Array.from(glyph),
-    cover: Float32Array.from(cover),
-    nx: Float32Array.from(nx),
-    ny: Float32Array.from(ny),
-    nz: Float32Array.from(nz),
-    count: glyph.length,
-  };
+  return { x, y, z, nx, ny, nz, tone, cover, count };
 }
 
 /**
@@ -478,10 +694,11 @@ export function buildAtlas(tw: number, th: number): HTMLCanvasElement {
  * A separate atlas from the portrait's because the alphabets do not overlap —
  * the portrait draws from a 10-glyph density ramp, this from the codec set.
  */
-export function buildWordAtlas(tw: number, th: number): HTMLCanvasElement {
-  const w = Math.max(2, Math.ceil(tw));
-  const h = Math.max(2, Math.ceil(th));
-  const n = WORD_CHARS.length;
+export function buildWordAtlas(tileW: number, tileH: number): HTMLCanvasElement {
+  const w = Math.max(2, Math.ceil(tileW));
+  const h = Math.max(2, Math.ceil(tileH));
+  const chars = wordStream().chars;
+  const n = chars.length;
 
   const atlas = document.createElement("canvas");
   atlas.width = w * n;
@@ -492,16 +709,40 @@ export function buildWordAtlas(tw: number, th: number): HTMLCanvasElement {
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `${Math.max(4, w / 0.6)}px ${MONO_STACK}`;
+
+  // Per-character size, not one size for the set — and fit on both axes.
+  //
+  // The two scripts overflow a square cell in opposite directions: katakana is
+  // a full em wide against a latin monospace advance of 0.6, so it runs over
+  // the sides, while latin's cap height is the taller of the two and runs over
+  // the top. The blit reads a fixed tile, so either one comes back sliced.
+  //
+  // Measured rather than assumed from those ratios, because the ring's stack
+  // resolves latin to a *proportional* Japanese face on most machines (Hiragino
+  // measures 'A' at 0.77em, not 0.6), and the ink box is what actually has to
+  // fit, not the advance.
+  const base = Math.max(4, w / 0.6);
+  const roomW = w * WORD_FIT;
+  const roomH = h * WORD_FIT;
+  const size = new Float64Array(n);
+  ctx.font = `${base}px ${WORD_FONT_STACK}`;
+  for (let ci = 0; ci < n; ci++) {
+    const m = ctx.measureText(chars[ci]);
+    const inkH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    const kW = m.width > roomW ? roomW / m.width : 1;
+    const kH = inkH > roomH ? roomH / inkH : 1;
+    size[ci] = base * Math.min(kW, kH);
+  }
 
   for (let li = 0; li < LEVELS; li++) {
-    const k = 0.34 + (0.92 * li) / (LEVELS - 1);
+    const k = WORD_LEVEL_LO + ((WORD_LEVEL_HI - WORD_LEVEL_LO) * li) / (LEVELS - 1);
     ctx.fillStyle = `rgb(${Math.min(255, 0xf9 * k) | 0}, ${Math.min(255, 0x6a * k) | 0}, ${
       Math.min(255, 0x38 * k) | 0
     })`;
     for (let ci = 0; ci < n; ci++) {
-      if (WORD_CHARS[ci] === " ") continue;
-      ctx.fillText(WORD_CHARS[ci], ci * w + w / 2, li * h + h / 2);
+      if (chars[ci] === " ") continue;
+      ctx.font = `${size[ci]}px ${WORD_FONT_STACK}`;
+      ctx.fillText(chars[ci], ci * w + w / 2, li * h + h / 2);
     }
   }
   return atlas;

@@ -16,8 +16,8 @@ const LEVELS = 5;
  * are identical, so hue is the only thing separating figure from ground.
  */
 const TINT: readonly [number, number, number] = [0x6b, 0x7a, 0x99];
-const LEVEL_LO = 0.26;
-const LEVEL_HI = 0.72;
+const LEVEL_LO = 0.18;
+const LEVEL_HI = 0.52;
 
 /** Backdrop runs at a fraction of the portrait's rate — nothing here moves fast. */
 const FRAME_MS = 1000 / 24;

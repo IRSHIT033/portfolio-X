@@ -604,13 +604,21 @@ export default function Ascii3D({ src, active, onStats, onError }: Props) {
     // page, not only when the cursor is over its own box.
     function onMove(e: PointerEvent) {
       const m = toModel(e);
-      targetYaw = (m.nx - 0.5) * 2 * MAX_YAW;
+      // Negated, and pitch is not: positive yaw carries the near face to the
+      // *left* while positive pitch carries it down, so mapping both straight
+      // off the pointer made the two axes disagree — the mask followed the
+      // cursor vertically and fled it horizontally. Both now turn the face
+      // toward the pointer.
+      targetYaw = -(m.nx - 0.5) * 2 * MAX_YAW;
       targetPitch = (m.ny - 0.5) * 2 * MAX_PITCH;
       curX = m.x;
       curY = m.y;
 
       if (dragging) {
-        velYaw = (e.clientX - lastPX) * 0.006;
+        // Same negation as the pointer lean, for the same reason — and here it
+        // is also what makes a drag feel like a grab: pull right, the surface
+        // under your finger goes right.
+        velYaw = -(e.clientX - lastPX) * 0.006;
         velPitch = (e.clientY - lastPY) * 0.0016;
         spin += velYaw;
         dragPitch += velPitch;

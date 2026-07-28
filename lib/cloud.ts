@@ -336,8 +336,17 @@ const RING_BULGE = 1.3;
  * left and right extremes of an orbit are its most foreshortened part, moving
  * fastest and carrying the least legible type — a ring reads as a ring from the
  * near and far arcs, which stay on screen.
+ *
+ * 2.2 rather than the 1.6 this started at, because matching desktop's
+ * *proportions* is not the goal. At 1.6 a phone got a ring radius 1.61x the
+ * mask's half-width against desktop's 1.67x — near parity, and still congested,
+ * because on a narrow screen the arcs that clear the mask are the ones running
+ * off the edges, so what is left on screen is mostly the part crossing the face.
+ * A cramped frame needs the ring proportionally *larger* than a roomy one, not
+ * equal to it. At 2.2 the clearance is 2.2x and roughly 120px of each side
+ * leaves a 390px-wide screen.
  */
-const RING_OVERFLOW_X = 1.6;
+const RING_OVERFLOW_X = 2.2;
 
 /**
  * Largest ring scale that keeps every ring in frame.

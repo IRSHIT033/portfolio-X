@@ -1,12 +1,90 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #080809;
-  --color-ink: #f2f2f0;
-  --color-accent: #f9481f;
+  /* Default theme — oni. The other two override these on :root[data-theme].
+     Every colour in the piece resolves through this block, including the ones
+     painted into canvas atlases: lib/cloud.ts reads the channel triples below
+     at atlas-build time rather than carrying its own copies, which is what
+     lets a theme switch reach the portrait and the rings. */
+  --color-bg: #05080c;
+  --color-ink: #e8eef4;
+  --color-accent: #22e5c8;
+  --color-accent-2: #a855f7;
+  --color-accent-3: #3d8bff;
 
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --font-sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, Arial, sans-serif;
+
+  /* Must stay equal to WORD_FONT_STACK in lib/cloud.ts: that stack is what the
+     tofu probe measures, and this is what renders the glyph it approved. */
+  --font-jp: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", YuGothic,
+    "Noto Sans JP", "Noto Sans CJK JP", Meiryo, "MS Gothic", var(--font-mono);
+}
+
+/* Themes are matched on the attribute alone rather than on :root[data-theme],
+   so a subtree can be scoped to a palette it does not live in — which is how
+   each swatch in the switcher paints itself in the theme it selects instead of
+   in the one currently active.
+
+   That is also why "oni" is spelled out below as well as in @theme: the @theme
+   defaults only reach :root, so a swatch marked oni while the page is on ember
+   would otherwise inherit ember's accent.
+
+   The channel triples are for the two consumers that cannot use a hex token —
+   the page scrims, which need the base at partial alpha from inside an inline
+   style attribute, and the canvas atlases, which parse them directly.
+   --portrait-0..3 are the ramp stops, shadow to specular. */
+:root,
+[data-theme="oni"] {
+  --bg-rgb: 5 8 12;
+  --portrait-0: 26 11 51;
+  --portrait-1: 61 139 255;
+  --portrait-2: 34 229 200;
+  --portrait-3: 230 251 255;
+  --ring-rgb: 139 92 246;
+  --highlight-rgb: 200 255 244;
+}
+
+[data-theme="oni"] {
+  --color-bg: #05080c;
+  --color-ink: #e8eef4;
+  --color-accent: #22e5c8;
+  --color-accent-2: #a855f7;
+  --color-accent-3: #3d8bff;
+}
+
+/* Ember — the piece's original palette, kept as a theme rather than deleted. */
+[data-theme="ember"] {
+  --color-bg: #08080a;
+  --color-ink: #f2f2f0;
+  --color-accent: #f9481f;
+  --color-accent-2: #ff9d4d;
+  --color-accent-3: #e02a7a;
+
+  --bg-rgb: 8 8 10;
+  --portrait-0: 43 9 3;
+  --portrait-1: 249 72 31;
+  --portrait-2: 255 157 77;
+  --portrait-3: 255 226 200;
+  --ring-rgb: 249 106 56;
+  --highlight-rgb: 255 220 192;
+}
+
+/* Frost — one cold hue, near-monochrome, the quietest of the three. */
+[data-theme="frost"] {
+  --color-bg: #04070e;
+  --color-ink: #f0f6ff;
+  --color-accent: #7dd3fc;
+  --color-accent-2: #c4b5fd;
+  --color-accent-3: #38bdf8;
+
+  --bg-rgb: 4 7 14;
+  --portrait-0: 12 26 51;
+  --portrait-1: 56 189 248;
+  --portrait-2: 165 224 252;
+  --portrait-3: 240 250 255;
+  --ring-rgb: 196 181 253;
+  --highlight-rgb: 224 245 255;
 }
 
 @layer base {
@@ -67,4 +145,125 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+/* Sized deliberately below the label-lg it sits beside: a kanji fills its whole
+   em box while uppercase latin caps reach about 0.7em, so matching the px would
+   leave the mark towering over the name. At roughly 0.83 of label-lg the glyph
+   clears the caps by about a tenth — enough to read as a mark rather than as a
+   first letter, not so much that it outweighs the name. */
+@utility fire-mark {
+  font-family: var(--font-jp);
+  font-size: clamp(12px, 1.05vw, 15px);
+  line-height: 1;
+}
+
+/* ---------------------------------------------------------------- aurora ---
+   Aceternity's aurora, ported to this project.
+
+   The effect is two stacked repeating-linear-gradients raked over at 100°: a
+   band of colour, and a mask of black stripes with transparent gaps punched
+   through it. A second copy of the same pair sits in ::after, scaled
+   differently, pinned with background-attachment: fixed, and blended back
+   through mix-blend-mode: difference. Sliding only that copy's background
+   position is what makes the curtains appear to fold through each other —
+   nothing moves in the layout, and the stripes never read as stripes because
+   the difference blend against a differently-scaled copy of themselves is
+   never uniform.
+
+   Two changes from the original. The colours come from the theme tokens
+   instead of hard-coded blues, so all three palettes drive it. And only the
+   dark path is kept — the original carries a light mode built out of a white
+   gradient plus an invert filter, and this site has no light mode to serve. */
+
+.aurora-field {
+  position: absolute;
+  /* Overhangs the viewport so the blur never reveals a soft edge. */
+  inset: -10px;
+
+  --aurora: repeating-linear-gradient(
+    100deg,
+    var(--color-accent) 10%,
+    var(--color-accent-3) 15%,
+    var(--color-accent) 20%,
+    var(--color-accent-2) 25%,
+    var(--color-accent-3) 30%
+  );
+  --stripes: repeating-linear-gradient(
+    100deg,
+    #000 0%,
+    #000 7%,
+    transparent 10%,
+    transparent 12%,
+    #000 16%
+  );
+
+  background-image: var(--stripes), var(--aurora);
+  background-size: 300%, 200%;
+  background-position: 50% 50%, 50% 50%;
+  filter: blur(10px);
+  opacity: 0.5;
+
+  /* Weights the whole field into the top-right, away from the identity column
+     and off the portrait's silhouette. */
+  -webkit-mask-image: radial-gradient(ellipse at 100% 0%, #000 10%, transparent 70%);
+  mask-image: radial-gradient(ellipse at 100% 0%, #000 10%, transparent 70%);
+}
+
+/* Sized at 200% and slid by half its own width, rather than the original's
+   animated background-position.
+ *
+ * background-position is a paint property: animating it repainted a
+ * viewport-sized blurred, difference-blended surface every frame, which
+ * measured 29fps against the portrait's 144 and starved the canvas that is
+ * actually the subject of the page. A transform is composited instead, so the
+ * gradients rasterise once and the GPU slides the finished layer. The stripes
+ * are drawn twice across the doubled width so the wrap at -50% is seamless.
+ *
+ * background-attachment: fixed went with it. It was buying nothing — the page
+ * does not scroll, every layer here is already fixed to the viewport — and it
+ * forces the background to be re-resolved against the viewport on each paint. */
+.aurora-field::after {
+  content: "";
+  position: absolute;
+  /* Twice the viewport wide, so sliding it by half its own width moves exactly
+     one viewport. Both layers are sized to one viewport for the same reason:
+     they then tile on the same period, and the wrap at -50% is seamless for
+     both at once. Sizing them differently — as the layer underneath is — puts
+     the loop point of one partway through a tile of the other, which shows up
+     as a jump once a minute. */
+  inset: 0 -100% 0 0;
+  background-image: var(--stripes), var(--aurora);
+  background-size: 50%, 50%;
+  mix-blend-mode: difference;
+  will-change: transform;
+  animation: aurora 60s linear infinite;
+}
+
+@keyframes aurora {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Gradients this wide over a near-black base band badly on 8-bit panels. A
+   sparse noise tile breaks the steps up. Inline data URI, so no request. */
+.aurora-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* Matches how the old ASCII field handled this — it froze its time value
+   rather than dimming, so the composition stays and only the motion stops. */
+@media (prefers-reduced-motion: reduce) {
+  .aurora-field::after {
+    animation: none;
+  }
 }

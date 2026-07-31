@@ -8,7 +8,7 @@ export default function Marquee({ items }: { items: readonly string[] }) {
   const run = [...items, ...items];
 
   return (
-    <div className="relative w-full overflow-hidden border-y border-white/8 py-3.5">
+    <div className="relative w-full overflow-hidden border-y border-ink/10 py-3.5">
       {/* fade the ends so text doesn't collide with the viewport edge */}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-32 bg-gradient-to-r from-bg to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-32 bg-gradient-to-l from-bg to-transparent" />

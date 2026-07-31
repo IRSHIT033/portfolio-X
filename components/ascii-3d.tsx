@@ -52,6 +52,7 @@ import {
   buildWordAtlas,
   decodeCloudBin,
   hash2,
+  resetThemeInk,
   wordStream,
   wordTileWidth,
   type Cloud,
@@ -652,6 +653,22 @@ export default function Ascii3D({ src, active, onStats, onError }: Props) {
     const ro = new ResizeObserver(() => layout());
     ro.observe(holder);
 
+    // The atlases carry the palette baked in, and layout() only rebuilds them
+    // when the tile size changes — which a theme switch does not touch. So
+    // drop the cached colours, null the atlas to force the rebuild, and lay
+    // out again. Watching the attribute rather than taking a prop keeps this
+    // out of the effect's deps: re-running the effect would re-fetch and
+    // re-decode the whole point cloud to change three fill styles.
+    const themeObserver = new MutationObserver(() => {
+      resetThemeInk();
+      atlas = null;
+      layout();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+
     // ── load the baked cloud ────────────────────────────────────────
     const abort = new AbortController();
     fetch(src, { signal: abort.signal })
@@ -689,6 +706,7 @@ export default function Ascii3D({ src, active, onStats, onError }: Props) {
       abort.abort();
       cancelAnimationFrame(raf);
       ro.disconnect();
+      themeObserver.disconnect();
       window.removeEventListener("pointermove", onMove);
       cv.removeEventListener("pointerenter", onEnter);
       cv.removeEventListener("pointerleave", onLeave);

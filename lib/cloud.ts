@@ -122,13 +122,11 @@ export const IDLE_SPEED = 0.00014;
 export const HOVER_RADIUS = 0.22;
 /** Peak opacity of the highlight pass. Kept low; it should read as sheen. */
 export const HIGHLIGHT_ALPHA = 0.55;
-/**
- * Colour of the highlight — a light warm skin tone, so the cursor reads as a
- * lamp brought close to a face rather than as an effect laid over it. It
- * replaces a rotating rainbow, which was legible but belonged to a different
- * piece of design than the rest of the page.
- */
-export const HIGHLIGHT_TINT = "#ffdcc0";
+/* Colour of the highlight is --highlight-rgb, read through themeInk(). Every
+   theme sets it to the palest end of its own ramp, so the cursor reads as a
+   light brought close to the mask rather than as an effect laid over it. It
+   replaces a rotating rainbow, which was legible but belonged to a different
+   piece of design than the rest of the page. */
 
 /**
  * Device-pixel budget for the portrait canvas, per frame.
@@ -432,6 +430,12 @@ export function wordTileWidth(tw: number): number {
 const WORD_LEVEL_LO = 0.1;
 const WORD_LEVEL_HI = 1.26;
 
+/* The ring's own colour is --ring-rgb, read through themeInk(). Every theme
+   sets it well away from the portrait's ramp: the ring and the mask are drawn
+   from the same depth sort and pass through each other, so hue is the only
+   thing telling you which surface you are looking at — a ring in the
+   portrait's own colour read as part of the mask every time it crossed it. */
+
 /**
  * Depth → brightness for the ring type.
  *
@@ -478,10 +482,6 @@ export const LEVELS = 14;
 export const LEVEL_LO = 0.34;
 export const LEVEL_HI = 1.55;
 
-export const BG = "#08080a";
-export const ACCENT = "#f9481f";
-export const INK = "#f2f2f0";
-
 export const MONO_STACK =
   'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
 
@@ -501,33 +501,36 @@ export const WORD_FONT_STACK =
   '"Noto Sans JP", "Noto Sans CJK JP", Meiryo, "MS Gothic", ' +
   MONO_STACK;
 
-let katakanaOK: boolean | null = null;
+const glyphCache = new Map<string, boolean>();
 
 /**
- * Whether this browser can actually draw katakana.
+ * Whether this browser can actually draw every one of `chars` in the ring's
+ * font stack.
  *
  * Every current desktop and mobile OS ships a Japanese face, but one that does
  * not would bake a ring of tofu into the atlas — and there is no second chance,
  * since the atlas is drawn once at layout and blitted from then on. So render a
  * glyph and compare its ink against U+FFFF: a permanent noncharacter, which no
  * font is allowed to map, so whatever comes back for it *is* this browser's
- * "missing glyph". Identical ink means the katakana is missing too.
- *
- * Two glyphs rather than one, because a latin face carrying a stray katakana it
- * happens to have is not the same as a face that can set the script.
+ * "missing glyph". Identical ink means the character is missing too.
  */
-export function hasKatakana(): boolean {
-  if (katakanaOK !== null) return katakanaOK;
+export function hasGlyphs(...chars: readonly string[]): boolean {
+  const key = chars.join("");
+  const cached = glyphCache.get(key);
+  if (cached !== undefined) return cached;
 
   const S = 24;
   const cv = document.createElement("canvas");
   cv.width = S;
   cv.height = S;
   // This probe is the one place in the piece that reads pixels back, and it
-  // does so three times in a row; without the hint Chrome warns and keeps the
+  // does so several times in a row; without the hint Chrome warns and keeps the
   // surface on the GPU, which makes each readback a stall.
   const ctx = cv.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return (katakanaOK = false);
+  if (!ctx) {
+    glyphCache.set(key, false);
+    return false;
+  }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -549,8 +552,17 @@ export function hasKatakana(): boolean {
   };
 
   const missing = ink("￿");
-  katakanaOK = ink("ア") !== missing && ink("ヲ") !== missing;
-  return katakanaOK;
+  const ok = chars.every((ch) => ink(ch) !== missing);
+  glyphCache.set(key, ok);
+  return ok;
+}
+
+/**
+ * Two glyphs rather than one, because a latin face carrying a stray katakana it
+ * happens to have is not the same as a face that can set the script.
+ */
+export function hasKatakana(): boolean {
+  return hasGlyphs("ア", "ヲ");
 }
 
 export type WordStream = {
@@ -588,21 +600,83 @@ export function wordStream(): WordStream {
   return stream;
 }
 
-/** Monochromatic ramp built from the site palette. */
-export const PALETTE_STOPS: readonly (readonly [number, readonly [number, number, number]])[] = [
-  [0.0, [0x2b, 0x09, 0x03]],
-  [0.45, [0xf9, 0x48, 0x1f]],
-  [1.0, [0xff, 0xd2, 0xb8]],
-] as const;
+type RGB = readonly [number, number, number];
+
+/**
+ * Where the portrait's four ramp stops sit. Positions live here, colours live
+ * in CSS — the shape of the ramp is a property of the shading, not of a theme.
+ */
+const PALETTE_POSITIONS = [0.0, 0.35, 0.7, 1.0] as const;
+
+/** Used only if a custom property is missing, which would mean a broken build. */
+const INK_FALLBACK: readonly RGB[] = [
+  [0x1a, 0x0b, 0x33],
+  [0x3d, 0x8b, 0xff],
+  [0x22, 0xe5, 0xc8],
+  [0xe6, 0xfb, 0xff],
+];
+
+type ThemeInk = {
+  /** Ramp stops, shadow to specular. Four stops rather than a single hue lifted
+      through brightness, so the shading carries a hue shift as well as a value
+      shift and the mask reads as lit rather than as tinted. */
+  stops: readonly (readonly [number, RGB])[];
+  /** Base colour of the ring type, before the level multipliers. */
+  ring: RGB;
+  /** Colour of the cursor's sheen pass. */
+  highlight: string;
+};
+
+let inkCache: ThemeInk | null = null;
+
+function channels(value: string, fallback: RGB): RGB {
+  const p = value.trim().split(/[\s,]+/).map(Number);
+  return p.length === 3 && p.every(Number.isFinite) ? [p[0], p[1], p[2]] : fallback;
+}
+
+/**
+ * The current theme's canvas colours, read from the custom properties on
+ * :root and held until the theme changes.
+ *
+ * Canvas cannot resolve a CSS variable, so these used to be a second copy of
+ * the palette living in this file — which meant a theme switch recoloured the
+ * text and left the portrait and the rings behind. Reading them here keeps
+ * globals.css the only place a colour is written down.
+ */
+export function themeInk(): ThemeInk {
+  if (inkCache) return inkCache;
+
+  const cs = getComputedStyle(document.documentElement);
+  const at = (name: string, fb: RGB) => channels(cs.getPropertyValue(name), fb);
+
+  const hi = at("--highlight-rgb", [0xc8, 0xff, 0xf4]);
+  inkCache = {
+    stops: PALETTE_POSITIONS.map(
+      (t, i) => [t, at(`--portrait-${i}`, INK_FALLBACK[i])] as const,
+    ),
+    ring: at("--ring-rgb", [0x8b, 0x5c, 0xf6]),
+    highlight: `rgb(${hi[0]}, ${hi[1]}, ${hi[2]})`,
+  };
+  return inkCache;
+}
+
+/**
+ * Drop the cached colours so the next atlas build picks up a new theme. The
+ * caller is responsible for forcing that rebuild — see ascii-3d.
+ */
+export function resetThemeInk(): void {
+  inkCache = null;
+}
 
 export function paletteAt(t: number): [number, number, number] {
+  const stops = themeInk().stops;
   const c = Math.min(1, Math.max(0, t));
-  let a = PALETTE_STOPS[0];
-  let b = PALETTE_STOPS[PALETTE_STOPS.length - 1];
-  for (let s = 0; s < PALETTE_STOPS.length - 1; s++) {
-    if (c >= PALETTE_STOPS[s][0] && c <= PALETTE_STOPS[s + 1][0]) {
-      a = PALETTE_STOPS[s];
-      b = PALETTE_STOPS[s + 1];
+  let a = stops[0];
+  let b = stops[stops.length - 1];
+  for (let s = 0; s < stops.length - 1; s++) {
+    if (c >= stops[s][0] && c <= stops[s + 1][0]) {
+      a = stops[s];
+      b = stops[s + 1];
       break;
     }
   }
@@ -769,10 +843,11 @@ export function buildWordAtlas(tileW: number, tileH: number): HTMLCanvasElement 
     size[ci] = base * Math.min(kW, kH);
   }
 
+  const ring = themeInk().ring;
   for (let li = 0; li < LEVELS; li++) {
     const k = WORD_LEVEL_LO + ((WORD_LEVEL_HI - WORD_LEVEL_LO) * li) / (LEVELS - 1);
-    ctx.fillStyle = `rgb(${Math.min(255, 0xf9 * k) | 0}, ${Math.min(255, 0x6a * k) | 0}, ${
-      Math.min(255, 0x38 * k) | 0
+    ctx.fillStyle = `rgb(${Math.min(255, ring[0] * k) | 0}, ${Math.min(255, ring[1] * k) | 0}, ${
+      Math.min(255, ring[2] * k) | 0
     })`;
     for (let ci = 0; ci < n; ci++) {
       if (chars[ci] === " ") continue;
@@ -803,7 +878,7 @@ export function buildHighlightAtlas(tw: number, th: number): HTMLCanvasElement {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = `${Math.max(4, w / 0.6)}px ${MONO_STACK}`;
-  ctx.fillStyle = HIGHLIGHT_TINT;
+  ctx.fillStyle = themeInk().highlight;
 
   for (let gi = 0; gi < n; gi++) {
     if (RAMP[gi] === " ") continue;

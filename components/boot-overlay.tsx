@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 
+import FireMark from "@/components/fire-mark";
+
 const LETTER_MS = 85;
 const HOLD_MS = 260;
 
 /**
- * Orange field, black square, letter-by-letter word, then a wipe up.
- * Mirrors the reference site's cold open before handing the page over.
+ * Teal field, the fire mark, letter-by-letter word, then a wipe up. The mark is
+ * the same one the name carries, so the splash introduces it before the page
+ * arrives rather than being a shape you never see again.
  */
 export default function BootOverlay({
   word = "LOADING",
@@ -37,8 +40,8 @@ export default function BootOverlay({
       className="fixed inset-0 z-100 flex flex-col items-center justify-center gap-3.5 bg-accent transition-[clip-path] duration-900 ease-[cubic-bezier(.76,0,.24,1)]"
       style={{ clipPath: wiped ? "inset(0 0 100% 0)" : "inset(0 0 0 0)" }}
     >
-      <div className="size-4 bg-black" />
-      <div className="label-lg font-medium text-black" style={{ letterSpacing: "0.34em", textIndent: "0.34em" }}>
+      <FireMark className="text-bg" style={{ fontSize: 22 }} />
+      <div className="label-lg font-medium text-bg" style={{ letterSpacing: "0.34em", textIndent: "0.34em" }}>
         {[...word].map((c, i) => (
           <span key={i} className={i < shown ? "opacity-100" : "opacity-0"}>
             {c}

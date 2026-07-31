@@ -3,10 +3,12 @@
 import { useCallback, useState } from "react";
 
 import Ascii3D, { type Stats } from "@/components/ascii-3d";
-import AsciiBackdrop from "@/components/ascii-backdrop";
+import Aurora from "@/components/aurora";
 import BootOverlay from "@/components/boot-overlay";
+import FireMark from "@/components/fire-mark";
 import Marquee from "@/components/marquee";
 import Scramble from "@/components/scramble";
+import ThemeSwitch from "@/components/theme-switch";
 
 const NAME = "Irshit Mukherjee";
 const POSITION = "Founding Engineer at Cosx";
@@ -57,7 +59,7 @@ function Social() {
   return (
     // The identity column is pointer-events-none so the portrait can be dragged
     // through it; these have to opt back in or they are not clickable.
-    <ul className="pointer-events-auto -ml-2 mb-4 flex items-center gap-1">
+    <ul className="pointer-events-auto flex items-center gap-2">
       {LINKS.map((l) => (
         <li key={l.label}>
           <a
@@ -66,9 +68,12 @@ function Social() {
             rel="noreferrer noopener"
             aria-label={l.label}
             title={l.label}
-            className="inline-flex size-9 items-center justify-center text-ink/30 transition-colors duration-200 hover:text-accent focus-visible:text-accent focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            // Full-strength ink in a chip, inverting to a solid accent fill on
+            // hover. These sit over a busy canvas, and at the dimmed weight
+            // they used to carry they read as disabled rather than as quiet.
+            className="inline-flex size-9 items-center justify-center rounded-sm border border-ink/20 bg-ink/5 text-ink transition-colors duration-200 hover:border-accent hover:bg-accent hover:text-bg focus-visible:border-accent focus-visible:bg-accent focus-visible:text-bg focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            <svg viewBox="0 0 24 24" aria-hidden className="size-4 fill-current">
+            <svg viewBox="0 0 24 24" aria-hidden className="size-[18px] fill-current">
               <path d={l.path} />
             </svg>
           </a>
@@ -99,15 +104,17 @@ export default function Page() {
   return (
     <>
       <BootOverlay onDone={onDone} />
-      <AsciiBackdrop />
+      <Aurora />
 
-      {/* scrim between field and portrait, so the silhouette sits on clean black */}
+      {/* Scrim between aurora and portrait, so the silhouette sits on clean
+          black. Load-bearing: the field this replaced punched its own radial
+          hole in the middle, and the aurora has no such thing. */}
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 -z-[5]"
         style={{
           background:
-            "radial-gradient(closest-side at 50% 48%, #08080a 0%, #08080a 46%, rgba(8,8,10,0.86) 66%, rgba(8,8,10,0) 100%)",
+            "radial-gradient(closest-side at 50% 48%, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb)) 46%, rgb(var(--bg-rgb) / 0.86) 66%, rgb(var(--bg-rgb) / 0) 100%)",
         }}
       />
 
@@ -144,7 +151,7 @@ export default function Page() {
             className="pointer-events-none absolute inset-x-0 top-0 h-56 sm:hidden"
             style={{
               background:
-                "linear-gradient(to bottom, #08080a 0%, rgba(8,8,10,0.92) 45%, rgba(8,8,10,0) 100%)",
+                "linear-gradient(to bottom, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0.92) 45%, rgb(var(--bg-rgb) / 0) 100%)",
             }}
           />
           <div
@@ -152,15 +159,15 @@ export default function Page() {
             className="pointer-events-none absolute inset-y-0 left-0 hidden w-[42%] sm:block lg:w-[36%]"
             style={{
               background:
-                "linear-gradient(to right, #08080a 0%, rgba(8,8,10,0.94) 55%, rgba(8,8,10,0) 100%)",
+                "linear-gradient(to right, rgb(var(--bg-rgb)) 0%, rgb(var(--bg-rgb) / 0.94) 55%, rgb(var(--bg-rgb) / 0) 100%)",
             }}
           />
 
           {/* identity — left column, over the portrait */}
           <div className="pointer-events-none absolute inset-y-0 left-0 flex w-full flex-col justify-between p-6 sm:w-[34%] lg:w-[29%] sm:p-8">
             <div>
-              <div className="flex items-center gap-2.5">
-                <i className="size-2 shrink-0 bg-accent" />
+              <div className="flex items-center gap-2">
+                <FireMark className="text-accent" />
                 <Scramble
                   text={NAME}
                   active={booted}
@@ -174,7 +181,7 @@ export default function Page() {
                 active={booted}
                 delay={REVEAL + 220}
                 replayOnHover
-                className="label mt-2.5 block text-accent"
+                className="label mt-2.5 block text-accent-2"
               />
               <Scramble
                 text={ROLE}
@@ -185,7 +192,7 @@ export default function Page() {
               />
             </div>
 
-            <figure className="hidden border-l-2 border-accent/50 pl-4 sm:block">
+            <figure className="hidden border-l-2 border-accent-2/50 pl-4 sm:block">
               <blockquote className="text-[17px] leading-snug text-ink/80">
                 <Scramble text={QUOTE} active={booted} delay={REVEAL + 560} stagger={26} replayOnHover />
               </blockquote>
@@ -201,9 +208,11 @@ export default function Page() {
                 <Row k="Render" v={stats.fps ? `${stats.fps} fps` : "—"} />
               </div>
 
-              <Social />
-
-              <div className="label text-ink/30">Move to orbit · drag to spin</div>
+              <div className="flex items-center gap-4">
+                <Social />
+                <span aria-hidden className="h-5 w-px shrink-0 bg-ink/15" />
+                <ThemeSwitch />
+              </div>
             </div>
           </div>
         </div>
